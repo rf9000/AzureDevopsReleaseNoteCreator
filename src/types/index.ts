@@ -97,6 +97,24 @@ export interface ProcessedState {
   writtenProduct?: Record<string, string>;
 }
 
+/** An Azure DevOps identity. */
+export interface IdentityRef {
+  id?: string;
+  displayName?: string;
+  uniqueName?: string;
+}
+
+/**
+ * One revision from `/workItems/{id}/updates`. `fields` maps a field reference
+ * name to its old/new value for that revision.
+ */
+export interface WorkItemUpdate {
+  id?: number;
+  revisedBy?: IdentityRef;
+  revisedDate?: string;
+  fields?: Record<string, { oldValue?: unknown; newValue?: unknown }>;
+}
+
 /** A work item that got a real release note (not the internal-only marker). */
 export interface WrittenNote {
   workItemId: number;
@@ -119,6 +137,8 @@ export interface LedgerRecord {
   title?: string;
   /** Solution from the work item's area path, e.g. "Continia Banking". */
   product?: string;
+  /** Lowercased email of who tagged the work item, "automatic" (PR flow) or "unknown". */
+  triggeredBy?: string;
   /** The completed PR that triggered the run; absent for tag-driven runs. */
   prId?: number;
   /** Why no note was written. */

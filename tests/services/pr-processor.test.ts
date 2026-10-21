@@ -236,6 +236,7 @@ describe('processPR', () => {
         costUsd: 0.2,
         title: 'New feature',
         product: 'Continia Banking',
+        triggeredBy: 'automatic',
         prId: 42,
       },
     ]);
@@ -278,6 +279,7 @@ describe('processPR', () => {
           outcome: 'failed',
           costUsd: 0,
           title: 'Broken feature',
+          triggeredBy: 'automatic',
           prId: 42,
           error: 'Error: Claude API error',
         },

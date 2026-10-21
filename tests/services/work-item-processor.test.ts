@@ -89,6 +89,7 @@ function makeDeps(overrides: Partial<WorkItemProcessorDeps> = {}): WorkItemProce
   return {
     getWorkItem: mock(() => Promise.resolve(mockWorkItem())),
     getWorkItemComments: mock(() => Promise.resolve([])),
+    getWorkItemUpdates: mock(() => Promise.resolve([])),
     getPullRequest: mock(() => Promise.resolve(mockPR())),
     getPRCodeChanges: mock(() => Promise.resolve({ files: ['/src/export.ts'], diff: '+export line' })),
     getPRThreadComments: mock(() => Promise.resolve([])),
@@ -349,7 +350,7 @@ describe('processTaggedWorkItem', () => {
     const result = await processTaggedWorkItem(mockConfig(), workItem, deps);
 
     expect(result.ledger).toEqual([
-      { at: expect.any(String), workItemId: 100, outcome: 'completed', costUsd: 0.4321, title: 'X', product: 'Continia Banking' },
+      { at: expect.any(String), workItemId: 100, outcome: 'completed', costUsd: 0.4321, title: 'X', product: 'Continia Banking', triggeredBy: 'unknown' },
     ]);
   });
 
@@ -370,6 +371,7 @@ describe('processTaggedWorkItem', () => {
         outcome: 'skipped',
         costUsd: 0.1,
         title: 'Improve export',
+        triggeredBy: 'unknown',
         reason: 'no customer-facing change',
       },
     ]);
@@ -398,7 +400,7 @@ describe('processTaggedWorkItem', () => {
 
     expect(result).toMatchObject({ workItemId: 100, processed: 0, skipped: 0, errors: 1 });
     expect(result.ledger).toEqual([
-      { at: expect.any(String), workItemId: 100, outcome: 'failed', costUsd: 0, title: 'Improve export', error: 'Error: SDK failed' },
+      { at: expect.any(String), workItemId: 100, outcome: 'failed', costUsd: 0, title: 'Improve export', triggeredBy: 'unknown', error: 'Error: SDK failed' },
     ]);
     expect(deps.updateWorkItemFields).toHaveBeenCalledTimes(0);
   });
@@ -444,6 +446,35 @@ describe('processTaggedWorkItem', () => {
 // ---------------------------------------------------------------------------
 // scanTaggedWorkItems
 // ---------------------------------------------------------------------------
+
+describe('triggeredBy on the ledger', () => {
+  const tagAddedBy = (who: string) => [
+    { revisedBy: { uniqueName: who }, fields: { 'System.Tags': { oldValue: '', newValue: 'create-releasenote' } } },
+  ];
+
+  test('a tag-driven run records who added the tag, lowercased', async () => {
+    const deps = makeDeps({ getWorkItemUpdates: mock(() => Promise.resolve(tagAddedBy('Ann@X.com'))) });
+    const result = await processTaggedWorkItem(mockConfig(), mockWorkItem({ relations: [] }), deps);
+    expect(result.ledger![0]!.triggeredBy).toBe('ann@x.com');
+  });
+
+  test('a failed lookup gives unknown and the run still completes', async () => {
+    const deps = makeDeps({ getWorkItemUpdates: mock(() => Promise.reject(new Error('boom'))) });
+    const result = await processTaggedWorkItem(mockConfig(), mockWorkItem({ relations: [] }), deps);
+    expect(result).toMatchObject({ processed: 1, errors: 0 });
+    expect(result.ledger![0]!.triggeredBy).toBe('unknown');
+  });
+
+  test('the fatal record of a scan also carries triggeredBy', async () => {
+    const deps = makeDeps({
+      queryWorkItemsByTag: mock(() => Promise.resolve([100])),
+      getWorkItem: mock(() => Promise.reject(new Error('cannot load'))),
+      getWorkItemUpdates: mock(() => Promise.resolve(tagAddedBy('Bob@x.com'))),
+    });
+    const result = await scanTaggedWorkItems(mockConfig(), deps);
+    expect(result.ledger[0]).toMatchObject({ outcome: 'failed', triggeredBy: 'bob@x.com' });
+  });
+});
 
 describe('scanTaggedWorkItems', () => {
   test('queries tagged items, hydrates and processes each, aggregates counts', async () => {

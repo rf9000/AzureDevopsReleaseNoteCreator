@@ -21,6 +21,7 @@ import * as sdk from '../sdk/azure-devops-client.ts';
 import * as gen from './release-note-generator.ts';
 import * as codeDiff from './code-diff.ts';
 import { solutionFromAreaPath } from './solution.ts';
+import { AUTOMATIC } from '../utils/triggered-by.ts';
 
 // ---------------------------------------------------------------------------
 // Dependency injection interface
@@ -150,6 +151,7 @@ export async function processPR(
         costUsd: Math.round(costUsd * 10_000) / 10_000,
         ...(title ? { title } : {}),
         ...(product ? { product } : {}),
+        triggeredBy: AUTOMATIC,
         prId: pr.pullRequestId,
         ...detail,
       });

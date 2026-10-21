@@ -7,6 +7,7 @@ import type {
   AzureDevOpsPullRequest,
   PRWorkItemRef,
   WorkItemResponse,
+  WorkItemUpdate,
   DiffResponse,
   GitItemResponse,
 } from '../types/index.ts';
@@ -146,6 +147,16 @@ export async function getPRWorkItems(
     path,
   );
   return data.value;
+}
+
+/** Revision history of a work item, oldest first. */
+export async function getWorkItemUpdates(
+  config: AppConfig,
+  workItemId: number,
+): Promise<WorkItemUpdate[]> {
+  const path = `wit/workItems/${workItemId}/updates?api-version=7.1`;
+  const data = await adoFetchWithRetry<{ value?: WorkItemUpdate[] }>(config, path);
+  return data.value ?? [];
 }
 
 /** Fetch a single work item by ID with all fields expanded. */

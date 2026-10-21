@@ -15,6 +15,7 @@ import type {
   AzureDevOpsPullRequest,
   WorkItemRelation,
   WorkItemResponse,
+  WorkItemUpdate,
   WrittenNote,
   LedgerRecord,
 } from '../types/index.ts';
@@ -25,6 +26,7 @@ import * as sdk from '../sdk/azure-devops-client.ts';
 import * as gen from './release-note-generator.ts';
 import * as codeDiff from './code-diff.ts';
 import { solutionFromAreaPath } from './solution.ts';
+import { lookupTriggeredBy } from '../utils/triggered-by.ts';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -50,6 +52,12 @@ export interface WorkItemProcessorDeps {
     config: AppConfig,
     workItemId: number,
   ) => Promise<string[]>;
+
+  /** Revision history, used to find who added the release-note tag. */
+  getWorkItemUpdates: (
+    config: AppConfig,
+    workItemId: number,
+  ) => Promise<WorkItemUpdate[]>;
 
   getPullRequest: (
     config: AppConfig,
@@ -99,6 +107,7 @@ export interface WorkItemProcessorDeps {
 const defaultDeps: WorkItemProcessorDeps = {
   getWorkItem: sdk.getWorkItem,
   getWorkItemComments: sdk.getWorkItemComments,
+  getWorkItemUpdates: sdk.getWorkItemUpdates,
   getPullRequest: sdk.getPullRequest,
   getPRCodeChanges: codeDiff.getPRCodeChanges,
   getPRThreadComments: sdk.getPRThreadComments,
@@ -343,6 +352,11 @@ export async function processTaggedWorkItem(
   log(`Processing tagged WI #${workItemId}: ${workItemTitle}`);
 
   const product = solutionFromAreaPath(String(workItem.fields['System.AreaPath'] ?? ''));
+  const triggeredBy = await lookupTriggeredBy(
+    () => deps.getWorkItemUpdates(config, workItemId),
+    [config.releaseNoteTag],
+    log,
+  );
   let costUsd = 0;
   const addLedger = (
     outcome: LedgerRecord['outcome'],
@@ -355,6 +369,7 @@ export async function processTaggedWorkItem(
       costUsd: Math.round(costUsd * 10_000) / 10_000,
       ...(workItemTitle ? { title: workItemTitle } : {}),
       ...(product ? { product } : {}),
+      triggeredBy,
       ...detail,
     });
   };
@@ -492,7 +507,12 @@ export async function scanTaggedWorkItems(
     } catch (err) {
       log(`  WI #${id}: Fatal error — ${err}`);
       errors++;
-      ledger.push({ at: new Date().toISOString(), workItemId: id, outcome: 'failed', costUsd: 0, error: String(err) });
+      const triggeredBy = await lookupTriggeredBy(
+        () => deps.getWorkItemUpdates(config, id),
+        [config.releaseNoteTag],
+        log,
+      );
+      ledger.push({ at: new Date().toISOString(), workItemId: id, outcome: 'failed', costUsd: 0, triggeredBy, error: String(err) });
     }
   }
 
