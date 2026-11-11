@@ -92,6 +92,11 @@ export async function generateReleaseNote(
         permissionMode: 'bypassPermissions',
         allowDangerouslySkipPermissions: true,
         systemPrompt,
+        // The SDK does not read CLAUDE_CODE_EXECUTABLE_PATH itself: unset, it runs the
+        // binary bundled in its platform package, which the Docker image removes.
+        ...(process.env.CLAUDE_CODE_EXECUTABLE_PATH
+          ? { pathToClaudeCodeExecutable: process.env.CLAUDE_CODE_EXECUTABLE_PATH }
+          : {}),
       },
     })) {
       const subtype = 'subtype' in message ? message.subtype : undefined;
