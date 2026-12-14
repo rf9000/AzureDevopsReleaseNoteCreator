@@ -519,7 +519,7 @@ describe('processPR', () => {
           id: 100,
           fields: {
             'System.Title': 'Unassigned item',
-            'System.WorkItemType': 'Task',
+            'System.WorkItemType': 'User Story',
           },
           rev: 1,
           url: 'https://example.com/100',
@@ -628,7 +628,7 @@ describe('processPR', () => {
           id: 500,
           fields: {
             'System.Title': 'Feature with blank field',
-            'System.WorkItemType': 'Task',
+            'System.WorkItemType': 'Bug',
             'Custom.ReleaseNotes': '   ',
           },
           rev: 1,
@@ -646,5 +646,49 @@ describe('processPR', () => {
       skipped: 0,
       errors: 0,
     });
+  });
+
+  test('Task work items are skipped without a Claude call or a state change', async () => {
+    const config = mockConfig();
+    const pr = mockPR();
+    const deps = makeDeps({
+      getPRWorkItems: mock(() =>
+        Promise.resolve([
+          { id: '600', url: 'https://example.com/600' },
+          { id: '700', url: 'https://example.com/700' },
+        ]),
+      ),
+      getWorkItem: mock((_config: AppConfig, id: number) =>
+        Promise.resolve(
+          id === 600
+            ? {
+                id: 600,
+                fields: {
+                  'System.Title': 'Dev: PR 1 - characterization tests',
+                  'System.WorkItemType': 'Task',
+                  'System.State': 'Closed',
+                },
+                rev: 1,
+                url: 'https://example.com/600',
+              }
+            : {
+                id: 700,
+                fields: { 'System.Title': 'Parent story', 'System.WorkItemType': 'User Story' },
+                rev: 1,
+                url: 'https://example.com/700',
+              },
+        ),
+      ),
+      generateReleaseNote: mock(() => Promise.resolve('Story note')),
+    });
+
+    const result = await processPR(config, pr, deps);
+
+    // The Task is skipped, not an error, so the PR is not retried on the next poll.
+    expect(result).toMatchObject({ prId: 42, processed: 1, skipped: 1, errors: 0 });
+    expect(deps.generateReleaseNote).toHaveBeenCalledTimes(1);
+    expect(deps.updateWorkItemFields).toHaveBeenCalledTimes(1);
+    const written = (deps.updateWorkItemFields as ReturnType<typeof mock>).mock.calls[0]!;
+    expect(written[1]).toBe(700);
   });
 });

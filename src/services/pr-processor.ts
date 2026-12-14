@@ -68,6 +68,9 @@ export interface PRProcessorDeps {
 }
 
 /** Default production dependencies wired to the real modules. */
+/** Work item types the PR flow never writes a release note to. */
+export const SKIPPED_WORK_ITEM_TYPES: readonly string[] = ['Task'];
+
 const defaultDeps: PRProcessorDeps = {
   getPRWorkItems: sdk.getPRWorkItems,
   getWorkItem: sdk.getWorkItem,
@@ -161,6 +164,16 @@ export async function processPR(
       const workItem = await deps.getWorkItem(config, workItemId);
       title = String(workItem.fields['System.Title'] ?? '');
       product = solutionFromAreaPath(String(workItem.fields['System.AreaPath'] ?? ''));
+
+      // 3a2. Tasks are development steps, not deliverables: release notes belong on the Bug or
+      // User Story. Their workflow also has no 'Resolved' state, so a closed Task cannot be
+      // reopened for the write below. Skip them before spending a Claude call.
+      const type = String(workItem.fields['System.WorkItemType'] ?? '');
+      if (SKIPPED_WORK_ITEM_TYPES.includes(type)) {
+        log(`  WI #${workItemId}: ${type}, release notes are not written to this type, skipping`);
+        result.skipped++;
+        continue;
+      }
 
       // 3b. Check assigned-to filter (safeguard)
       if (config.assignedToFilter) {
